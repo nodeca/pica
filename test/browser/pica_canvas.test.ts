@@ -1,4 +1,12 @@
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
+
+async function loadImage (color: string): Promise<HTMLImageElement> {
+  const image = new Image()
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8"><rect width="100%" height="100%" fill="${color}"/></svg>`
+  image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  await image.decode()
+  return image
+}
 
 describe('API canvas', () => {
   it('Should return result in promise', async () => {
@@ -22,6 +30,45 @@ describe('API canvas', () => {
     const to = p.createCanvas(0, 0)
 
     await expect(p.resize(src, to)).rejects.toThrow('Invalid output size: 0x0')
+  })
+
+  it.each(['unavailable', 'lost'])('Rejects when the intermediate 2D context is %s', async (state) => {
+    const picaFactory = (await import('/dist/pica_main.mjs')).default
+    const p = picaFactory({ features: ['js', 'wasm'] })
+    await p.init()
+    p.capabilities.bug_image_bitmap_orientation_region = true
+
+    const src = await loadImage('#c86432')
+    const to = p.createCanvas(8, 4)
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')!
+    if (state === 'unavailable') {
+      vi.spyOn(canvas, 'getContext').mockReturnValue(null)
+    } else {
+      const drawImage = vi.spyOn(ctx, 'drawImage')
+      vi.spyOn(ctx, 'isContextLost').mockImplementation(() => drawImage.mock.calls.length > 0)
+    }
+    vi.spyOn(p, 'createCanvas').mockReturnValueOnce(canvas)
+
+    await expect(p.resize(src, to)).rejects.toThrow('Pica: cannot draw image to a 16x8 canvas')
+  })
+
+  it.each([
+    { color: 'none', pixel: [0, 0, 0, 0] },
+    { color: '#c86432', pixel: [200, 100, 50, 255] }
+  ])('Resizes $color pixels through a working intermediate canvas', async ({ color, pixel }) => {
+    const picaFactory = (await import('/dist/pica_main.mjs')).default
+    const p = picaFactory({ features: ['js', 'wasm'] })
+    await p.init()
+    p.capabilities.bug_image_bitmap_orientation_region = true
+
+    const src = await loadImage(color)
+    const to = document.createElement('canvas')
+    to.width = 8
+    to.height = 4
+
+    expect(await p.resize(src, to)).toBe(to)
+    expect([...to.getContext('2d')!.getImageData(0, 0, 1, 1).data]).toEqual(pixel)
   })
 
   it('Web worker output should match main thread output at tile borders', async () => {
