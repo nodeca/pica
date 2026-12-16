@@ -668,9 +668,13 @@ export class Pica {
     // see https://bugs.chromium.org/p/chromium/issues/detail?id=1220671
     if (this.capabilities.bug_image_bitmap_orientation_region &&
         (utils.isImage(from) || (utils.isImageBitmap(from)))) {
-      const tmpCanvas = this.createCanvas(resizeParams.width, resizeParams.height)
-      const tmpCtx = tmpCanvas.getContext('2d', ctxOpts) as PicaCanvasCtx
-      tmpCtx.drawImage(from, 0, 0)
+      const { width, height } = resizeParams
+      const tmpCanvas = this.createCanvas(width, height)
+      const tmpCtx = tmpCanvas.getContext('2d', ctxOpts) as PicaCanvasCtx | null
+      if (tmpCtx) tmpCtx.drawImage(from, 0, 0)
+      if (!tmpCtx || tmpCtx.isContextLost?.()) {
+        throw new Error(`Pica: cannot draw image to a ${width}x${height} canvas`)
+      }
       from = tmpCanvas
     }
 
