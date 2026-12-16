@@ -1,6 +1,20 @@
 import { expect } from 'vitest'
 
 describe('API canvas', () => {
+  it('toBlob rejects when the canvas cannot be encoded', async () => {
+    const picaFactory = (await import('/dist/pica_main.mjs')).default
+    const p = picaFactory({ features: ['js'] })
+    const canvas = document.createElement('canvas')
+
+    canvas.width = 0
+    await expect(p.toBlob(canvas)).rejects.toThrow('Pica: canvas.toBlob returned null')
+
+    canvas.width = 1
+    const blob = await p.toBlob(canvas)
+    expect(blob).toBeInstanceOf(Blob)
+    expect(blob.type).toBe('image/png')
+  })
+
   it('Should return result in promise', async () => {
     const picaFactory = (await import('/dist/pica_main.mjs')).default
     const p = picaFactory({ features: ['js', 'wasm'] })

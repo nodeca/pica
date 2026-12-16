@@ -740,8 +740,14 @@ export class Pica {
 
     // Ordinary Canvas
     if ('toBlob' in canvas && canvas.toBlob) {
-      return new Promise(resolve => {
-        canvas.toBlob(blob => resolve(blob as Blob), mimeType, quality)
+      return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => {
+          if (blob === null) {
+            reject(new Error('Pica: canvas.toBlob returned null'))
+          } else {
+            resolve(blob)
+          }
+        }, mimeType, quality)
       })
     }
 
